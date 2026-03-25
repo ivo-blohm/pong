@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pong</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      font-family: 'Courier New', monospace;
+      color: #fff;
+      user-select: none;
+    }
+
+    #score {
+      display: flex;
+      gap: 80px;
+      font-size: 48px;
+      font-weight: bold;
+      margin-bottom: 16px;
+      letter-spacing: 4px;
+    }
+
+    canvas {
+      border: 2px solid #fff;
+      display: block;
+    }
+
+    #message {
+      margin-top: 16px;
+      font-size: 18px;
+      color: #aaa;
+      text-align: center;
+      height: 24px;
+    }
+
+    #controls {
+      margin-top: 12px;
+      font-size: 13px;
+      color: #555;
+      text-align: center;
+      line-height: 1.8;
+    }
+  </style>
+</head>
+<body>
+  <div id="score">
+    <span id="score-left">0</span>
+    <span id="score-right">0</span>
+  </div>
+  <canvas id="pong" width="800" height="500"></canvas>
+  <div id="message">Press SPACE or click to start</div>
+  <div id="controls">
+    Left player: W / S &nbsp;|&nbsp; Right player: ↑ / ↓ &nbsp;|&nbsp; SPACE to pause
+  </div>
+
+  <script>
+    const canvas = document.getElementById('pong');
+    const ctx = canvas.getContext('2d');
+    const scoreLeft = document.getElementById('score-left');
+    const scoreRight = document.getElementById('score-right');
+    const message = document.getElementById('message');
+
+    const W = canvas.width;
+    const H = canvas.height;
+    const PADDLE_W = 12;
+    const PADDLE_H = 80;
+    const BALL_SIZE = 10;
+    const PADDLE_SPEED = 6;
+    const WINNING_SCORE = 7;
+
+    const state = {
+      running: false,
+      paused: false,
+      gameOver: false,
+    };
+
+    const left = { x: 20, y: H / 2 - PADDLE_H / 2, score: 0, up: false, down: false };
+    const right = { x: W - 20 - PADDLE_W, y: H / 2 - PADDLE_H / 2, score: 0, up: false, down: false };
+
+    const ball = { x: 0, y: 0, vx: 0, vy: 0 };
+
+    function resetBall(direction = 1) {
+      ball.x = W / 2;
+      ball.y = H / 2;
+      const angle = (Math.random() * 60 - 30) * Math.PI / 180;
+      const speed = 5;
+      ball.vx = direction * speed * Math.cos(angle);
+      ball.vy = speed * Math.sin(angle);
+    }
+
+    function startGame() {
+      left.score = 0;
+      right.score = 0;
+      left.y = H / 2 - PADDLE_H / 2;
+      right.y = H / 2 - PADDLE_H / 2;
+      scoreLeft.textContent = '0';
+      scoreRight.textContent = '0';
+      state.gameOver = false;
+      state.paused = false;
+      state.running = true;
+      message.textContent = '';
+      resetBall(Math.random() < 0.5 ? 1 : -1);
+    }
+
+    function movePaddle(paddle) {
+      if (paddle.up) paddle.y -= PADDLE_SPEED;
+      if (paddle.down) paddle.y += PADDLE_SPEED;
+      paddle.y = Math.max(0, Math.min(H - PADDLE_H, paddle.y));
+    }
+
+    function collidesWithPaddle(paddle) {
+      return (
+        ball.x - BALL_SIZE / 2 < paddle.x + PADDLE_W &&
+        ball.x + BALL_SIZE / 2 > paddle.x &&
+        ball.y - BALL_SIZE / 2 < paddle.y + PADDLE_H &&
+        ball.y + BALL_SIZE / 2 > paddle.y
+      );
+    }
+
+    function update() {
+      if (!state.running || state.paused || state.gameOver) return;
+
+      movePaddle(left);
+      movePaddle(right);
+
+      ball.x += ball.vx;
+      ball.y += ball.vy;
+
+      // Top / bottom wall bounce
+      if (ball.y - BALL_SIZE / 2 <= 0) {
+        ball.y = BALL_SIZE / 2;
+        ball.vy = Math.abs(ball.vy);
+      }
+      if (ball.y + BALL_SIZE / 2 >= H) {
+        ball.y = H - BALL_SIZE / 2;
+        ball.vy = -Math.abs(ball.vy);
+      }
+
+      // Paddle collision — left
+      if (ball.vx < 0 && collidesWithPaddle(left)) {
+        ball.x = left.x + PADDLE_W + BALL_SIZE / 2;
+        const hitPos = (ball.y - (left.y + PADDLE_H / 2)) / (PADDLE_H / 2);
+        const angle = hitPos * 60 * Math.PI / 180;
+        const speed = Math.min(Math.hypot(ball.vx, ball.vy) + 0.3, 14);
+        ball.vx = speed * Math.cos(angle);
+        ball.vy = speed * Math.sin(angle);
+      }
+
+      // Paddle collision — right
+      if (ball.vx > 0 && collidesWithPaddle(right)) {
+        ball.x = right.x - BALL_SIZE / 2;
+        const hitPos = (ball.y - (right.y + PADDLE_H / 2)) / (PADDLE_H / 2);
+        const angle = hitPos * 60 * Math.PI / 180;
+        const speed = Math.min(Math.hypot(ball.vx, ball.vy) + 0.3, 14);
+        ball.vx = -(speed * Math.cos(angle));
+        ball.vy = speed * Math.sin(angle);
+      }
+
+      // Scoring
+      if (ball.x + BALL_SIZE / 2 < 0) {
+        right.score++;
+        scoreRight.textContent = right.score;
+        checkWin() || resetBall(1);
+      }
+      if (ball.x - BALL_SIZE / 2 > W) {
+        left.score++;
+        scoreLeft.textContent = left.score;
+        checkWin() || resetBall(-1);
+      }
+    }
+
+    function checkWin() {
+      if (left.score >= WINNING_SCORE) {
+        state.gameOver = true;
+        message.textContent = 'Left player wins! Press SPACE to play again.';
+        return true;
+      }
+      if (right.score >= WINNING_SCORE) {
+        state.gameOver = true;
+        message.textContent = 'Right player wins! Press SPACE to play again.';
+        return true;
+      }
+      return false;
+    }
+
+    function drawRect(x, y, w, h, color = '#fff') {
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, w, h);
+    }
+
+    function draw() {
+      // Background
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, W, H);
+
+      // Center dashed line
+      ctx.setLineDash([10, 10]);
+      ctx.strokeStyle = '#333';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(W / 2, 0);
+      ctx.lineTo(W / 2, H);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      if (!state.running) {
+        ctx.fillStyle = '#222';
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 36px Courier New';
+        ctx.textAlign = 'center';
+        ctx.fillText('PONG', W / 2, H / 2 - 20);
+        ctx.font = '18px Courier New';
+        ctx.fillStyle = '#aaa';
+        ctx.fillText('Press SPACE or click to start', W / 2, H / 2 + 20);
+        ctx.textAlign = 'left';
+        return;
+      }
+
+      // Paddles
+      drawRect(left.x, left.y, PADDLE_W, PADDLE_H);
+      drawRect(right.x, right.y, PADDLE_W, PADDLE_H);
+
+      // Ball
+      drawRect(ball.x - BALL_SIZE / 2, ball.y - BALL_SIZE / 2, BALL_SIZE, BALL_SIZE);
+
+      // Pause overlay
+      if (state.paused) {
+        ctx.fillStyle = 'rgba(0,0,0,0.5)';
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 36px Courier New';
+        ctx.textAlign = 'center';
+        ctx.fillText('PAUSED', W / 2, H / 2);
+        ctx.textAlign = 'left';
+      }
+    }
+
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    // Input
+    document.addEventListener('keydown', e => {
+      switch (e.key) {
+        case 'w': case 'W': left.up = true; break;
+        case 's': case 'S': left.down = true; break;
+        case 'ArrowUp': e.preventDefault(); right.up = true; break;
+        case 'ArrowDown': e.preventDefault(); right.down = true; break;
+        case ' ':
+          e.preventDefault();
+          if (!state.running || state.gameOver) {
+            startGame();
+          } else {
+            state.paused = !state.paused;
+            message.textContent = state.paused ? 'Paused — press SPACE to resume' : '';
+          }
+          break;
+      }
+    });
+
+    document.addEventListener('keyup', e => {
+      switch (e.key) {
+        case 'w': case 'W': left.up = false; break;
+        case 's': case 'S': left.down = false; break;
+        case 'ArrowUp': right.up = false; break;
+        case 'ArrowDown': right.down = false; break;
+      }
+    });
+
+    canvas.addEventListener('click', () => {
+      if (!state.running || state.gameOver) startGame();
+    });
+
+    loop();
+  </script>
+</body>
+</html>
